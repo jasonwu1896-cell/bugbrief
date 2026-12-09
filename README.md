@@ -37,8 +37,32 @@ python3 -m bugbrief     # or run it without installing
 | `bugbrief --stdout` | Print the report instead of writing a file. |
 | `bugbrief -o FILE --force` | Choose the output path and allow overwriting. |
 | `bugbrief --timeout 300` | Stop the command after this many seconds. The default is 120. |
+| `bugbrief -r "Alice Zhang"` | Also hide this word or phrase. Repeat `-r` for several. |
+| `bugbrief --review` | Show the finished report and ask before writing the file. |
+| `bugbrief init-template` | Write `.github/ISSUE_TEMPLATE/bug_report.md` for your project. |
 
-Everything after `--` belongs to your command, so its own flags are never read by bugbrief. bugbrief refuses to overwrite an existing report unless you pass `--force`.
+Everything after `--` belongs to your command, so its own flags are never read by bugbrief. bugbrief refuses to overwrite an existing report unless you pass `--force`. It checks this before it runs your command, so a slow command is not run for nothing.
+
+## Hide names and other words
+
+The built-in rules cannot recognise a customer name, a company name or an internal server name. Tell bugbrief what to hide with `-r`, or list the words once in a file called `.bugbrief` in the folder where you run it:
+
+```text
+# one word or phrase per line
+Alice Zhang
+Acme
+shop-db
+```
+
+Matching ignores capital letters and extra spaces. A word is not matched inside a longer word, so `acme` hides `acme_db` and `ACME-prod` but leaves `Acmeology` alone. Each word needs at least two characters. If `.bugbrief` exists but cannot be read, bugbrief stops with an error rather than writing a report that ignores your list. The file is only read from the folder you run bugbrief in. If it lists real names, add `.bugbrief` to that project's `.gitignore` so it is not committed.
+
+## Check the report before it is written
+
+```sh
+bugbrief --review -t "import crashes" -- python3 import.py
+```
+
+bugbrief prints the finished, redacted report with a count of what was removed, then asks `write bugbrief-report.md? [y/N]`. Only `y` or `yes` writes the file. Pressing Enter, any other answer, or running without a keyboard writes nothing. `--review` cannot be combined with `--stdout`.
 
 ## What the report contains
 
@@ -54,7 +78,15 @@ Redaction is best effort. It does not catch IPv6 addresses, a secret split acros
 
 ## Ask reporters for a bugbrief
 
-Add this to `.github/ISSUE_TEMPLATE/bug_report.md` in your project:
+If you maintain a project, run this in its root folder:
+
+```sh
+bugbrief init-template
+```
+
+It writes `.github/ISSUE_TEMPLATE/bug_report.md`, which asks reporters to run bugbrief and attach the file. It will not overwrite an existing template unless you pass `--force`. Edit the result to suit your project, then commit it.
+
+To do it by hand, add this to `.github/ISSUE_TEMPLATE/bug_report.md`:
 
 ```markdown
 **Run this in the project directory and attach the file it creates:**
@@ -64,7 +96,7 @@ Add this to `.github/ISSUE_TEMPLATE/bug_report.md` in your project:
 Read `bugbrief-report.md` before attaching it.
 ```
 
-## Limits in 0.1
+## Limits in 0.2
 
 Python and Node only. It reports declared Node dependencies, not the installed tree. It runs the command once and does not minimise a reproduction. Windows paths are redacted but the tool has only been tested on Linux.
 

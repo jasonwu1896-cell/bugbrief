@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from bugbrief import cli, collect  # noqa: E402
 from bugbrief.redact import Redactor  # noqa: E402
 from bugbrief.report import _fence  # noqa: E402
+from bugbrief.template import INSTALL_COMMAND  # noqa: E402
 
 
 def scrub(text, home="/Users/jasonwu", hostname="jasons-mbp"):
@@ -228,6 +229,189 @@ class EndToEnd(unittest.TestCase):
         own, command = cli.split_command(["-t", "x", "--", "pytest", "-o", "addopts="])
         self.assertEqual(own, ["-t", "x"])
         self.assertEqual(command, ["pytest", "-o", "addopts="])
+
+
+class CustomWords(unittest.TestCase):
+    def words(self, *words):
+        return Redactor(home="/x/yy", hostname="", words=words)
+
+    def test_case_and_spacing_are_ignored(self):
+        out = self.words("Alice Zhang", "acme").redact("Alice   zhang works at ACME")
+        self.assertEqual(out, "[REDACTED] works at [REDACTED]")
+
+    def test_not_matched_inside_longer_words(self):
+        r = self.words("acme", "shop")
+        self.assertEqual(r.redact("Acmeology ashop"), "Acmeology ashop")
+        self.assertEqual(r.redact("shop_db acme-prod"), "[REDACTED]_db [REDACTED]-prod")
+
+    def test_regex_characters_are_literal(self):
+        r = self.words("a.b", "c++")
+        self.assertEqual(r.redact("a.b axb c++ cc"), "[REDACTED] axb [REDACTED] cc")
+
+    def test_counted_as_custom_word(self):
+        r = self.words("acme")
+        r.redact("acme acme")
+        self.assertEqual(r.counts["custom-word"], 2)
+
+    def test_short_or_blank_word_is_an_error(self):
+        for bad in ("", " ", "a"):
+            with self.subTest(word=bad):
+                with self.assertRaises(ValueError):
+                    self.words(bad)
+
+    def test_no_words_changes_nothing(self):
+        self.assertEqual(self.words().redact("acme"), "acme")
+
+
+class InFolder(unittest.TestCase):
+    """Base class: run each test inside a fresh empty folder."""
+
+    def setUp(self):
+        self._old = os.getcwd()
+        self._tmp = tempfile.TemporaryDirectory()
+        os.chdir(self._tmp.name)
+
+    def tearDown(self):
+        os.chdir(self._old)
+        self._tmp.cleanup()
+
+    def run_main(self, *argv, stdin=""):
+        out, err = io.StringIO(), io.StringIO()
+        old_stdin = sys.stdin
+        sys.stdin = io.StringIO(stdin)
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                try:
+                    code = cli.main(list(argv))
+                except SystemExit as exc:
+                    code = exc.code
+        finally:
+            sys.stdin = old_stdin
+        return code, out.getvalue(), err.getvalue()
+
+
+class CustomWordsCli(InFolder):
+    SAY = [sys.executable, "-c", "print('Order for Alice Zhang at Acme')"]
+
+    def test_redact_flag(self):
+        code, out, _ = self.run_main("--stdout", "-r", "Alice Zhang", "--", *self.SAY)
+        self.assertEqual(code, 0)
+        self.assertNotIn("Alice", out)
+        self.assertIn("Acme", out)
+
+    def test_words_file_with_comments_and_blank_lines(self):
+        Path(".bugbrief").write_text("# who to hide\n\nAlice Zhang\n  Acme  \n", encoding="utf-8")
+        _, out, _ = self.run_main("--stdout", "--", *self.SAY)
+        self.assertNotIn("Alice", out)
+        self.assertNotIn("Acme", out)
+        self.assertNotIn("who to hide", out)
+
+    def test_flag_and_file_combine(self):
+        Path(".bugbrief").write_text("Acme\n", encoding="utf-8")
+        _, out, _ = self.run_main("--stdout", "-r", "Alice Zhang", "--", *self.SAY)
+        self.assertNotIn("Alice", out)
+        self.assertNotIn("Acme", out)
+
+    def test_load_words_reports_unreadable_file(self):
+        Path(".bugbrief").mkdir()
+        with self.assertRaises(ValueError):
+            cli.load_words([], ".")
+
+    def test_unreadable_words_file_stops_the_run(self):
+        Path(".bugbrief").mkdir()
+        code, out, err = self.run_main("--stdout", "--", *self.SAY)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn(".bugbrief", err)
+
+    def test_too_short_word_stops_the_run(self):
+        code, out, err = self.run_main("--stdout", "-r", "a", "--", *self.SAY)
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("at least", err)
+
+
+class Review(InFolder):
+    CMD = [sys.executable, "-c", "print('password=hunter2')"]
+
+    def test_yes_writes_the_file(self):
+        code, _, err = self.run_main("--review", "--", *self.CMD, stdin="y\n")
+        self.assertEqual(code, 0)
+        self.assertTrue(Path("bugbrief-report.md").exists())
+        self.assertIn("write bugbrief-report.md? [y/N]", err)
+
+    def test_review_shows_the_redacted_report_and_summary(self):
+        _, _, err = self.run_main("--review", "--", *self.CMD, stdin="n\n")
+        self.assertIn("password=[REDACTED]", err)
+        self.assertNotIn("hunter2", err)
+        self.assertIn("redacted", err)
+
+    def test_anything_but_yes_writes_nothing(self):
+        for answer in ("n\n", "\n", "maybe\n", ""):
+            with self.subTest(answer=answer):
+                code, _, err = self.run_main("--review", "--", *self.CMD, stdin=answer)
+                self.assertEqual(code, 1)
+                self.assertFalse(Path("bugbrief-report.md").exists())
+                self.assertIn("nothing written", err)
+
+    def test_cannot_combine_with_stdout(self):
+        code, _, err = self.run_main("--review", "--stdout")
+        self.assertEqual(code, 2)
+        self.assertIn("--review", err)
+
+
+class ExistingReport(InFolder):
+    def test_checked_before_the_command_runs(self):
+        Path("bugbrief-report.md").write_text("keep me")
+        marker = "import pathlib; pathlib.Path('ran.txt').write_text('x')"
+        code, _, err = self.run_main("--", sys.executable, "-c", marker)
+        self.assertEqual(code, 1)
+        self.assertFalse(Path("ran.txt").exists())
+        self.assertEqual(Path("bugbrief-report.md").read_text(), "keep me")
+        self.assertIn("already exists", err)
+
+    def test_force_still_runs_and_overwrites(self):
+        Path("bugbrief-report.md").write_text("old")
+        code, _, _ = self.run_main("--force")
+        self.assertEqual(code, 0)
+        self.assertNotEqual(Path("bugbrief-report.md").read_text(), "old")
+
+
+class InitTemplate(InFolder):
+    PATH = Path(".github") / "ISSUE_TEMPLATE" / "bug_report.md"
+
+    def test_writes_the_template(self):
+        code, _, err = self.run_main("init-template")
+        self.assertEqual(code, 0)
+        text = self.PATH.read_text(encoding="utf-8")
+        self.assertIn(INSTALL_COMMAND, text)
+        self.assertTrue(text.startswith("---\nname: Bug report\n"))
+        self.assertIn("bug_report.md", err)
+
+    def test_refuses_to_overwrite(self):
+        self.PATH.parent.mkdir(parents=True)
+        self.PATH.write_text("mine")
+        code, _, err = self.run_main("init-template")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.PATH.read_text(), "mine")
+        self.assertIn("--force", err)
+
+    def test_force_overwrites(self):
+        self.PATH.parent.mkdir(parents=True)
+        self.PATH.write_text("mine")
+        code, _, _ = self.run_main("init-template", "--force")
+        self.assertEqual(code, 0)
+        self.assertIn(INSTALL_COMMAND, self.PATH.read_text())
+
+    def test_a_command_named_init_template_is_still_a_command(self):
+        code, out, _ = self.run_main("--stdout", "--", sys.executable, "-c", "print('init-template')")
+        self.assertEqual(code, 0)
+        self.assertFalse(self.PATH.exists())
+        self.assertIn("init-template", out)
+
+    def test_install_command_matches_the_readme(self):
+        readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn(INSTALL_COMMAND, readme)
 
 
 if __name__ == "__main__":

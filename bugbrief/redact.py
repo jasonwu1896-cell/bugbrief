@@ -15,6 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 PLACEHOLDER = "[REDACTED]"
+MIN_WORD = 2
 
 _WORDS = (r"(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|"
           r"private[_-]?key|credentials?|authorization)")
@@ -99,8 +100,9 @@ _RULES = [
 class Redactor:
     """Scrubs text and counts what it removed, by category."""
 
-    def __init__(self, home=None, hostname=None):
+    def __init__(self, home=None, hostname=None, words=()):
         self.counts = Counter()
+        self._words = _word_pattern(words)
         home = str(home if home is not None else Path.home())
         self._homes = []
         if len(home) > 2 and home not in ("/", "\\"):
@@ -126,6 +128,10 @@ class Redactor:
             if count:
                 self.counts["home-path"] += count
                 text = text.replace(home, "~")
+        if self._words:
+            text, n = self._words.subn(PLACEHOLDER, text)
+            if n:
+                self.counts["custom-word"] += n
         for name, pattern, replacement in _RULES:
             text, n = pattern.subn(replacement, text)
             if n:
@@ -135,6 +141,27 @@ class Redactor:
             if n:
                 self.counts["hostname"] += n
         return text
+
+
+def _word_pattern(words):
+    """Compile user-supplied words into one case-insensitive pattern, or None.
+
+    Matching is literal. A word is not matched inside a longer run of letters
+    or digits, so "Acme" hides "acme_db" but leaves "Acmeology" alone. Spaces
+    inside a phrase match any run of whitespace. An empty or one-character
+    word is an error, so a blank shell variable cannot silently disable it.
+    """
+    cleaned = []
+    for word in words:
+        word = " ".join(str(word).split())
+        if len(word) < MIN_WORD:
+            raise ValueError(f"Words to redact must be at least {MIN_WORD} characters: {word!r}")
+        cleaned.append(word)
+    if not cleaned:
+        return None
+    cleaned.sort(key=len, reverse=True)
+    alternatives = "|".join(r"\s+".join(re.escape(part) for part in word.split()) for word in cleaned)
+    return re.compile(r"(?<![A-Za-z0-9])(?:" + alternatives + r")(?![A-Za-z0-9])", re.I)
 
 
 def _safe_hostname():
