@@ -14,8 +14,8 @@ from bugbrief.report import _fence  # noqa: E402
 from bugbrief.template import INSTALL_COMMAND  # noqa: E402
 
 
-def scrub(text, home="/Users/jasonwu", hostname="jasons-mbp"):
-    return Redactor(home=home, hostname=hostname).redact(text)
+def scrub(text, home="/Users/jasonwu", hostname="jasons-mbp", username=""):
+    return Redactor(home=home, hostname=hostname, username=username).redact(text)
 
 
 class RedactSecrets(unittest.TestCase):
@@ -98,6 +98,47 @@ class RedactIdentity(unittest.TestCase):
     def test_common_hostname_is_kept(self):
         out = Redactor(home="/x/yy", hostname="localhost").redact("connect to localhost")
         self.assertEqual(out, "connect to localhost")
+
+
+class RedactUsername(unittest.TestCase):
+    def test_bare_username_is_hidden(self):
+        out = scrub("user: jasonwu\njasonwu@laptop $ ls", username="jasonwu")
+        self.assertNotIn("jasonwu", out)
+        self.assertIn("<user>@laptop", out)
+
+    def test_case_is_ignored(self):
+        self.assertEqual(scrub("by JasonWu today", username="jasonwu"), "by <user> today")
+
+    def test_not_matched_inside_longer_names(self):
+        for text in ("jasonwu-app", "xjasonwu", "jasonwu2", "my_jasonwu"):
+            with self.subTest(text=text):
+                self.assertEqual(scrub(text, username="jasonwu"), text)
+
+    def test_common_account_names_are_kept(self):
+        for name in ("root", "admin", "runner", "ubuntu"):
+            with self.subTest(name=name):
+                self.assertEqual(scrub(f"{name} logged in", username=name), f"{name} logged in")
+
+    def test_very_short_names_are_kept(self):
+        self.assertEqual(scrub("al and me", username="al"), "al and me")
+
+    def test_found_automatically_from_the_home_folder(self):
+        r = Redactor(home="/Users/maria.lopez", hostname="")
+        self.assertEqual(r.redact("signed by maria.lopez"), "signed by <user>")
+
+    def test_counted_as_username(self):
+        r = Redactor(home="/x/yy", hostname="", username="jasonwu")
+        r.redact("jasonwu and jasonwu")
+        self.assertEqual(r.counts["username"], 2)
+
+    def test_default_hides_the_real_account_name(self):
+        import getpass
+        name = getpass.getuser()
+        if len(name) < 3 or name.lower() in ("root", "user", "users", "admin", "runner", "ubuntu",
+                                              "debian", "docker", "nobody", "guest", "test"):
+            self.skipTest("this machine's account name is on the keep-as-is list")
+        out = Redactor(home="/x/yy", hostname="").redact(f"user: {name}")
+        self.assertNotIn(name, out)
 
 
 class RedactKeepsUsefulText(unittest.TestCase):
@@ -233,7 +274,7 @@ class EndToEnd(unittest.TestCase):
 
 class CustomWords(unittest.TestCase):
     def words(self, *words):
-        return Redactor(home="/x/yy", hostname="", words=words)
+        return Redactor(home="/x/yy", hostname="", words=words, username="")
 
     def test_case_and_spacing_are_ignored(self):
         out = self.words("Alice Zhang", "acme").redact("Alice   zhang works at ACME")

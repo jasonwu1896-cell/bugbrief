@@ -8,6 +8,7 @@ Known limits: IPv6 addresses, secrets split across lines, and base64 secrets
 that contain "/" or "+" and are shorter than 40 characters per segment are not
 caught. Users are told to read the report before posting it.
 """
+import getpass
 import os
 import re
 import socket
@@ -25,6 +26,12 @@ _VALUE = r"""(?:"[^"\n]*"|'[^'\n]*'|(?:(?:Bearer|Basic|Token)[ \t]+)?[^\s"',;&]+
 # corrupt useful environment information.
 _HOST_STOPLIST = {"localhost", "ubuntu", "debian", "fedora", "linux", "darwin",
                   "docker", "alpine", "centos", "windows", "runner", "builder"}
+
+# Account names that are ordinary words or placeholders. Redacting them would
+# damage useful output, and they identify nobody.
+_USER_STOPLIST = {"root", "user", "users", "admin", "runner", "ubuntu", "debian",
+                  "docker", "ec2-user", "vagrant", "default", "nobody", "guest",
+                  "test", "tester", "build", "builder", "github", "circleci"}
 
 
 def _mask_value(match):
@@ -100,7 +107,7 @@ _RULES = [
 class Redactor:
     """Scrubs text and counts what it removed, by category."""
 
-    def __init__(self, home=None, hostname=None, words=()):
+    def __init__(self, home=None, hostname=None, words=(), username=None):
         self.counts = Counter()
         self._words = _word_pattern(words)
         home = str(home if home is not None else Path.home())
@@ -115,6 +122,15 @@ class Redactor:
         self._host = None
         if host and len(host) >= 3 and host.lower() not in _HOST_STOPLIST:
             self._host = re.compile(r"(?<![\w-])" + re.escape(host) + r"(?![\w-])", re.I)
+        # The account name, when it shows up on its own ("user: jane", "jane@laptop").
+        # Names in folder paths are already handled by the home-path and user-path rules.
+        names = _safe_usernames(home) if username is None else [username]
+        names = sorted({n for n in names if len(n) >= 3 and n.lower() not in _USER_STOPLIST},
+                       key=len, reverse=True)
+        self._user = None
+        if names:
+            self._user = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(n) for n in names)
+                                    + r")(?![\w-])", re.I)
 
     @property
     def total(self):
@@ -140,6 +156,10 @@ class Redactor:
             text, n = self._host.subn("<host>", text)
             if n:
                 self.counts["hostname"] += n
+        if self._user:
+            text, n = self._user.subn("<user>", text)
+            if n:
+                self.counts["username"] += n
         return text
 
 
@@ -162,6 +182,18 @@ def _word_pattern(words):
     cleaned.sort(key=len, reverse=True)
     alternatives = "|".join(r"\s+".join(re.escape(part) for part in word.split()) for word in cleaned)
     return re.compile(r"(?<![A-Za-z0-9])(?:" + alternatives + r")(?![A-Za-z0-9])", re.I)
+
+
+def _safe_usernames(home):
+    """The current account name and the last part of the home folder, if any."""
+    names = []
+    try:
+        names.append(getpass.getuser())
+    except (KeyError, OSError, ImportError):
+        names.append(os.environ.get("USER") or os.environ.get("USERNAME") or "")
+    tail = re.split(r"[\\/]", home.rstrip("\\/"))[-1] if home else ""
+    names.append(tail)
+    return [n for n in names if n]
 
 
 def _safe_hostname():

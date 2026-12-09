@@ -72,7 +72,7 @@ It also includes the values of a few environment variables: `CI`, `SHELL`, `LANG
 
 ## What gets redacted
 
-The finished report passes through one redaction step before it is written. It removes private key blocks, credentials inside URLs, JWTs, bearer tokens, AWS, GitHub, Slack, npm, PyPI, Stripe, Google and OpenAI-style keys, values assigned to names such as `password`, `token`, `secret` and `api_key` (as `key=value`, `key: value`, JSON, or `--flag value`), email addresses, IPv4 addresses other than `127.x`, your home directory, other users' `/Users/...` and `/home/...` paths, your hostname, and long mixed-case strings that look like keys.
+The finished report passes through one redaction step before it is written. It removes private key blocks, credentials inside URLs, JWTs, bearer tokens, AWS, GitHub, Slack, npm, PyPI, Stripe, Google and OpenAI-style keys, values assigned to names such as `password`, `token`, `secret` and `api_key` (as `key=value`, `key: value`, JSON, or `--flag value`), email addresses, IPv4 addresses other than `127.x`, your home directory, other users' `/Users/...` and `/home/...` paths, your hostname, your account name when it appears on its own (for example in `jane@laptop`), and long mixed-case strings that look like keys.
 
 Redaction is best effort. It does not catch IPv6 addresses, a secret split across lines, a secret with no recognisable label or prefix, or personal data in free text such as a customer name in a stack trace. Read the report before you post it. The footer of every report says so.
 
