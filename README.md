@@ -8,7 +8,7 @@ bugbrief -t "build fails on 3.12" -- pytest -x
 
 bugbrief runs the command, keeps the end of its output and the exit code, adds your OS, tool versions, dependencies and Git state, scrubs secrets and personal paths, and writes `bugbrief-report.md`. Nothing is uploaded. It has no dependencies and makes no network requests.
 
-![Part of a bugbrief report for a crashing script, with the token, database password, IP address and email replaced by placeholders](docs/report.png)
+![Part of a bugbrief report for a crashing script, with the token, database password, IP address and email replaced by placeholders](https://raw.githubusercontent.com/jasonwu1896-cell/bugbrief/main/docs/report.png)
 
 _Part of a report for a script that crashes on bad input. The GitHub token, database password, IP address and email are hidden. The customer name is not, because bugbrief cannot recognise names in free text._
 
@@ -17,10 +17,10 @@ _Part of a report for a script that crashes on bad input. The GitHub token, data
 Requires Python 3.8 or newer.
 
 ```sh
-pip install git+https://github.com/jasonwu1896-cell/bugbrief.git
+pip install bugbrief
 ```
 
-Or from a clone of this repository:
+The newest unreleased code is on GitHub: `pip install git+https://github.com/jasonwu1896-cell/bugbrief.git`. Or from a clone of this repository:
 
 ```sh
 pip install .
@@ -91,7 +91,7 @@ To do it by hand, add this to `.github/ISSUE_TEMPLATE/bug_report.md`:
 ```markdown
 **Run this in the project directory and attach the file it creates:**
 
-    pip install git+https://github.com/jasonwu1896-cell/bugbrief.git && bugbrief -t "<one line summary>" -- <the command that fails>
+    pip install bugbrief && bugbrief -t "<one line summary>" -- <the command that fails>
 
 Read `bugbrief-report.md` before attaching it.
 ```

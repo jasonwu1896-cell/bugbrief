@@ -9,7 +9,20 @@ description = "Turn a failing command into a redacted, paste-ready bug report."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
+keywords = ["bug-report", "debugging", "cli", "redaction", "github-issues"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Bug Tracking",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/jasonwu1896-cell/bugbrief"
+Issues = "https://github.com/jasonwu1896-cell/bugbrief/issues"
 
 [project.scripts]
 bugbrief = "bugbrief.cli:main"

@@ -1,8 +1,7 @@
 """Text written by `bugbrief init-template`."""
 
-# Until bugbrief is published on PyPI, reporters install it from GitHub.
-# After the PyPI release, change this to: pip install bugbrief
-INSTALL_COMMAND = "pip install git+https://github.com/jasonwu1896-cell/bugbrief.git"
+# Reporters install bugbrief from PyPI.
+INSTALL_COMMAND = "pip install bugbrief"
 
 ISSUE_TEMPLATE = f'''---
 name: Bug report

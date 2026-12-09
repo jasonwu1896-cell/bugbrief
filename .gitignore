@@ -3,3 +3,4 @@ __pycache__/
 build/
 bugbrief-report.md
 .bugbrief
+dist/
