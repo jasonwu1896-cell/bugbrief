@@ -13,7 +13,13 @@ bugbrief runs the command, keeps the end of its output and the exit code, adds y
 Requires Python 3.8 or newer.
 
 ```sh
-pip install .          # from a clone of this repository
+pip install git+https://github.com/jasonwu1896-cell/bugbrief.git
+```
+
+Or from a clone of this repository:
+
+```sh
+pip install .
 python3 -m bugbrief     # or run it without installing
 ```
 
@@ -49,7 +55,7 @@ Add this to `.github/ISSUE_TEMPLATE/bug_report.md` in your project:
 ```markdown
 **Run this in the project directory and attach the file it creates:**
 
-    pip install bugbrief && bugbrief -t "<one line summary>" -- <the command that fails>
+    pip install git+https://github.com/jasonwu1896-cell/bugbrief.git && bugbrief -t "<one line summary>" -- <the command that fails>
 
 Read `bugbrief-report.md` before attaching it.
 ```
