@@ -8,6 +8,10 @@ bugbrief -t "build fails on 3.12" -- pytest -x
 
 bugbrief runs the command, keeps the end of its output and the exit code, adds your OS, tool versions, dependencies and Git state, scrubs secrets and personal paths, and writes `bugbrief-report.md`. Nothing is uploaded. It has no dependencies and makes no network requests.
 
+![Part of a bugbrief report for a crashing script, with the token, database password, IP address and email replaced by placeholders](docs/report.png)
+
+_Part of a report for a script that crashes on bad input. The GitHub token, database password, IP address and email are hidden. The customer name is not, because bugbrief cannot recognise names in free text._
+
 ## Install
 
 Requires Python 3.8 or newer.
