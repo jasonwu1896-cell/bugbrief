@@ -15,9 +15,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # 3.8 is the oldest version bugbrief claims to support.
-        python: ["3.8", "3.12", "3.14"]
+        include:
+          # 3.8 is the oldest version bugbrief claims to support. Its newest
+          # build only exists for Ubuntu up to 24.04, so pin that runner.
+          - { os: ubuntu-24.04, python: "3.8" }
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: macos-latest, python: "3.8" }
+          - { os: macos-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.14" }
+          - { os: windows-latest, python: "3.8" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.14" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
