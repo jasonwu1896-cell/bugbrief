@@ -20,12 +20,26 @@ ENV_ALLOWLIST = ("CI", "SHELL", "LANG", "LC_ALL", "TERM", "NODE_ENV",
                  "VIRTUAL_ENV", "CONDA_DEFAULT_ENV", "PYTHONPATH")
 
 
+def resolve(argv):
+    """Replace the program name with its full path when it can be found on PATH.
+
+    Windows cannot start `npm` or `yarn` by bare name without a shell, because
+    they are `.cmd` files. The full path from shutil.which() works there and is
+    harmless elsewhere. If the program is not found, argv is returned unchanged
+    so the caller reports the usual "could not start" error.
+    """
+    if not argv:
+        return argv
+    found = shutil.which(argv[0])
+    return [found, *argv[1:]] if found else list(argv)
+
+
 def _probe(args, cwd=None):
     """Run a short, read-only probe command. Returns stripped output or None."""
     if not shutil.which(args[0]):
         return None
     try:
-        result = subprocess.run(args, cwd=cwd, capture_output=True, timeout=PROBE_TIMEOUT,
+        result = subprocess.run(resolve(args), cwd=cwd, capture_output=True, timeout=PROBE_TIMEOUT,
                                 check=False, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -141,7 +155,7 @@ def run_command(argv, cwd, timeout):
     started = time.monotonic()
     result = {"argv": argv, "timed_out": False, "exit_code": None, "error": None}
     try:
-        proc = subprocess.run(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        proc = subprocess.run(resolve(argv), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL, timeout=timeout, check=False)
         result["exit_code"] = proc.returncode
         output = proc.stdout

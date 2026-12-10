@@ -83,6 +83,17 @@ def gather(args, command, cwd):
     return data
 
 
+def lenient(stream):
+    """Show a '?' for a character the terminal cannot display, instead of crashing.
+
+    Windows terminals often use an encoding such as cp1252, and a command's
+    output can contain any character. The written file is always UTF-8.
+    """
+    reconfigure = getattr(stream, "reconfigure", None)
+    if reconfigure:
+        reconfigure(errors="replace")
+
+
 def confirm(prompt):
     """Ask a yes/no question on stderr. Anything but y/yes, including EOF, is no."""
     sys.stderr.write(prompt)
@@ -161,6 +172,7 @@ def main(argv=None):
     document += footer(redactor.total)
 
     if args.stdout:
+        lenient(sys.stdout)
         sys.stdout.write(document)
         return 0
 

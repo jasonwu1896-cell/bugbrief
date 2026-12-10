@@ -401,6 +401,44 @@ class Review(InFolder):
         self.assertIn("--review", err)
 
 
+class TerminalEncoding(InFolder):
+    SAY = [sys.executable, "-c",
+           "import sys; sys.stdout.buffer.write('hello \\u4f60\\u597d \\U0001F600\\n'.encode('utf-8'))"]
+
+    def test_stdout_survives_a_terminal_that_cannot_show_the_characters(self):
+        raw = io.BytesIO()
+        narrow = io.TextIOWrapper(raw, encoding="cp1252", newline="")
+        old = sys.stdout
+        sys.stdout = narrow
+        try:
+            code = cli.main(["--stdout", "--", *self.SAY])
+            narrow.flush()
+        finally:
+            sys.stdout = old
+        self.assertEqual(code, 0)
+        self.assertIn(b"hello", raw.getvalue())
+
+    def test_the_written_file_keeps_the_original_characters(self):
+        code, _, _ = self.run_main("--", *self.SAY)
+        self.assertEqual(code, 0)
+        text = Path("bugbrief-report.md").read_text(encoding="utf-8")
+        self.assertIn("你好", text)
+
+
+class ResolveProgram(unittest.TestCase):
+    def test_a_found_program_becomes_its_full_path(self):
+        out = collect.resolve([sys.executable, "-c", "pass"])
+        self.assertTrue(os.path.isabs(out[0]))
+        self.assertEqual(out[1:], ["-c", "pass"])
+
+    def test_a_missing_program_is_left_alone(self):
+        self.assertEqual(collect.resolve(["no-such-program-xyz", "--flag"]),
+                         ["no-such-program-xyz", "--flag"])
+
+    def test_empty_command(self):
+        self.assertEqual(collect.resolve([]), [])
+
+
 class ExistingReport(InFolder):
     def test_checked_before_the_command_runs(self):
         Path("bugbrief-report.md").write_text("keep me")

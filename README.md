@@ -1,5 +1,7 @@
 # bugbrief
 
+[![tests](https://github.com/jasonwu1896-cell/bugbrief/actions/workflows/tests.yml/badge.svg)](https://github.com/jasonwu1896-cell/bugbrief/actions/workflows/tests.yml)
+
 Turn a failing command into a redacted bug report you can paste into a GitHub issue.
 
 ```sh
@@ -105,10 +107,6 @@ Python and Node only. It reports declared Node dependencies, not the installed t
 ```sh
 python3 -m unittest discover -s tests -v
 ```
-
-## Name
-
-On 2026-12-09 `bugbrief` returned no package on PyPI or npm. GitHub has a handful of small, unrelated repositories with the same name and no stars. Registry names can be claimed at any time, so check PyPI and npm again on the day you publish. Search a trademark database for your country before a public announcement.
 
 ## License
 
